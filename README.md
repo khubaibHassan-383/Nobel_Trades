@@ -1,3 +1,9 @@
+<img width="1366" height="768" alt="Screenshot 2026-12-26 143030" src="https://github.com/user-attachments/assets/224093da-b6f8-47f4-9770-1f60ca0358d0" />
+<img width="1366" height="768" alt="Screenshot 2026-12-26 143017" src="https://github.com/user-attachments/assets/a5d0ccbc-8472-43ba-9f4b-d3e5dd5a92cd" />
+<img width="1366" height="768" alt="Screenshot 2026-12-26 143003" src="https://github.com/user-attachments/assets/96f811fe-98cf-4d84-8dda-12dd1f0e51b6" />
+<img width="1366" height="768" alt="Screenshot 2026-12-26 142920" src="https://github.com/user-attachments/assets/0bdab788-2244-441c-b84c-c6486f04a7ca" />
+<img width="1366" height="768" alt="Screenshot 2026-12-26 142907" src="https://github.com/user-attachments/assets/c659ad5f-fad9-4e76-88f0-fb30d2ede100" />
+<img width="1366" height="768" alt="Screenshot 2026-12-26 142848" src="https://github.com/user-attachments/assets/2bd2c4cf-8834-4fb7-9e8d-38ca7911a954" />
 # Noble Embroidery — Production, Thread & Inventory Suite
 
 A desktop management application built with Python and Tkinter for multi-head embroidery factories to track live machine orders, `.dst` / `.dst.zip` stitch counts, thread cone consumption, party cloth inventory, and daily operator performance.
