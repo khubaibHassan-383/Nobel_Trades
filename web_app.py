@@ -350,9 +350,9 @@ with tabs[4]:
 with tabs[5]:
     st.subheader("Add New Machine")
     m1, m2, m3 = st.columns(3)
-    nm = m1.text_input("Machine Name", value=f"Machine {len(cfg['machines']) + 1}")
-    hd = m2.number_input("Heads", min_value=1, value=20)
-    yd = m3.number_input("Size (Yards)", min_value=0.5, value=10.0, step=0.5)
+    nm = m1.text_input("Machine Name", value=f"Machine {len(cfg['machines']) + 1}", key="cfg_name")
+    hd = m2.number_input("Heads", min_value=1, value=20, key="cfg_heads")
+    yd = m3.number_input("Size (Yards)", min_value=0.5, value=10.0, step=0.5, key="cfg_yards")
     if st.button("Save Machine"):
         if nm.strip():
             cfg["machines"].append({"name": nm.strip(), "heads": int(hd), "yards": float(yd)})
