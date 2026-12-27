@@ -104,20 +104,27 @@ def parse_dst_bytes(raw_bytes, filename):
     return stitches, clean_name
 
 # --- PASSWORD GATE ---
-if "auth" not in st.session_state:
-    st.session_state.auth = False
+if "role" not in st.session_state:
+    st.session_state.role = None
 
-if not st.session_state.auth:
+if not st.session_state.role:
     st.title("◆ NOBLE EMBROIDERY — Factory Login")
     with st.form("login_form"):
-        pwd = st.text_input("Enter Factory Password", type="password")
+        pwd = st.text_input("Enter Password", type="password")
         if st.form_submit_button("Login", type="primary"):
-            if pwd == st.secrets.get("APP_PASSWORD", "noble123"):
-                st.session_state.auth = True
+            admin_pwd = st.secrets.get("ADMIN_PASSWORD", "admin123")
+            staff_pwd = st.secrets.get("APP_PASSWORD", "noble123")
+            if pwd == admin_pwd:
+                st.session_state.role = "admin"
+                st.rerun()
+            elif pwd == staff_pwd:
+                st.session_state.role = "staff"
                 st.rerun()
             else:
                 st.error("Incorrect password.")
     st.stop()
+
+is_admin = st.session_state.role == "admin"
 
 if "db_ready" not in st.session_state:
     init_db()
@@ -304,9 +311,36 @@ elif page == "Thread Stock":
                             (s_code.strip(), s_col.strip(), s_brd.strip(), s_cn, int(s_qty), now_str()))
             st.cache_data.clear()
             st.rerun()
+
     if th_rows:
         df_th = pd.DataFrame(th_rows, columns=["ID", "Shade", "Color", "Brand", "Cone", "Available", "Updated"])
         st.dataframe(df_th, use_container_width=True, hide_index=True)
+
+        if is_admin:
+            st.divider()
+            st.subheader("Admin: Edit or Delete Thread Stock")
+            th_opts = {f"#{r[0]} | {r[1]} - {r[2]} ({r[5]} cones)": r for r in th_rows}
+            sel_th_lbl = st.selectbox("Select Thread Lot", list(th_opts.keys()), key="adm_th_sel")
+            cur_th = th_opts[sel_th_lbl]
+
+            with st.form("edit_thread_form"):
+                et1, et2, et3, et4 = st.columns(4)
+                e_shade = et1.text_input("Shade Code", value=cur_th[1])
+                e_color = et2.text_input("Color Name", value=cur_th[2])
+                e_brand = et3.text_input("Brand", value=cur_th[3])
+                e_tqty = et4.number_input("Cones Available", min_value=0, value=int(cur_th[5]))
+                if st.form_submit_button("Update Thread Stock", type="primary"):
+                    with get_conn() as conn, conn.cursor() as cur:
+                        cur.execute("UPDATE thread_stock SET shade_code=%s, color_name=%s, brand=%s, qty_in_stock=%s, updated_at=%s WHERE id=%s",
+                                    (e_shade.strip(), e_color.strip(), e_brand.strip(), int(e_tqty), now_str(), cur_th[0]))
+                    st.cache_data.clear()
+                    st.rerun()
+
+            if st.button("Delete Selected Thread Lot", key="btn_del_th"):
+                with get_conn() as conn, conn.cursor() as cur:
+                    cur.execute("DELETE FROM thread_stock WHERE id=%s", (cur_th[0],))
+                st.cache_data.clear()
+                st.rerun()
 
 # --- PAGE 4: PARTY CLOTH & READY STOCK ---
 elif page == "Party Cloth & Ready Stock":
@@ -324,9 +358,35 @@ elif page == "Party Cloth & Ready Stock":
                                 (rc_party.strip(), rc_type, rc_unit, float(rc_qty), now_str()))
                 st.cache_data.clear()
                 st.rerun()
+
         if raw_rows:
             df_rc = pd.DataFrame(raw_rows, columns=["ID", "Party", "Cloth", "Unit", "Available", "Updated"])
             st.dataframe(df_rc, use_container_width=True, hide_index=True)
+
+            if is_admin:
+                st.divider()
+                st.subheader("Admin: Edit or Delete Raw Cloth")
+                rc_opts = {f"#{r[0]} | {r[1]} - {r[2]} ({r[4]:g} {r[3]})": r for r in raw_rows}
+                sel_rc_lbl = st.selectbox("Select Raw Cloth Lot", list(rc_opts.keys()), key="adm_rc_sel")
+                cur_rc = rc_opts[sel_rc_lbl]
+
+                with st.form("edit_rc_form"):
+                    er1, er2, er3 = st.columns(3)
+                    e_party = er1.text_input("Party Name", value=cur_rc[1])
+                    e_cloth = er2.selectbox("Cloth Type", cfg["cloth_types"], index=cfg["cloth_types"].index(cur_rc[2]) if cur_rc[2] in cfg["cloth_types"] else 0)
+                    e_rqty = er3.number_input("Qty Available", min_value=0.0, value=float(cur_rc[4]), step=1.0)
+                    if st.form_submit_button("Update Raw Cloth", type="primary"):
+                        with get_conn() as conn, conn.cursor() as cur:
+                            cur.execute("UPDATE raw_cloth_stock SET party_name=%s, cloth_type=%s, qty_avail=%s, updated_at=%s WHERE id=%s",
+                                        (e_party.strip(), e_cloth, float(e_rqty), now_str(), cur_rc[0]))
+                        st.cache_data.clear()
+                        st.rerun()
+
+                if st.button("Delete Selected Raw Cloth Lot", key="btn_del_rc"):
+                    with get_conn() as conn, conn.cursor() as cur:
+                        cur.execute("DELETE FROM raw_cloth_stock WHERE id=%s", (cur_rc[0],))
+                    st.cache_data.clear()
+                    st.rerun()
 
     with c_right:
         st.subheader("Ready-to-Deliver Stock")
@@ -343,6 +403,7 @@ elif page == "Party Cloth & Ready Stock":
                                     (float(del_q), now_str(), int(del_id)))
                     st.cache_data.clear()
                     st.rerun()
+
 
 # --- PAGE 5: OPERATOR REPORT ---
 elif page == "Operator Report":
