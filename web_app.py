@@ -348,14 +348,42 @@ with tabs[4]:
 
 # --- TAB 6: FACTORY SETTINGS ---
 with tabs[5]:
+    st.subheader("Edit or Delete Existing Machine")
+    if cfg["machines"]:
+        m_opts = [f"{i+1}. {m['name']} — {m['heads']} Heads — {m.get('yards', 10.0):g} Yards" for i, m in enumerate(cfg["machines"])]
+        edit_idx = st.selectbox("Select Machine to Edit", range(len(m_opts)), format_func=lambda i: m_opts[i], key="edit_m_sel")
+        cur_m = cfg["machines"][edit_idx]
+
+        em1, em2, em3 = st.columns(3)
+        en_name = em1.text_input("Edit Name", value=cur_m["name"], key=f"en_{edit_idx}")
+        en_heads = em2.number_input("Edit Heads", min_value=1, value=int(cur_m["heads"]), key=f"eh_{edit_idx}")
+        en_yards = em3.number_input("Edit Size (Yards)", min_value=0.5, value=float(cur_m.get("yards", 10.0)), step=0.5, key=f"ey_{edit_idx}")
+
+        b_save, b_del = st.columns([1, 1])
+        if b_save.button("Save Changes", type="primary", key="btn_save_m"):
+            if en_name.strip():
+                cfg["machines"][edit_idx] = {"name": en_name.strip(), "heads": int(en_heads), "yards": float(en_yards)}
+                save_cfg(cfg)
+                st.success("Machine updated!")
+                st.rerun()
+        if b_del.button("Delete Selected Machine", key="btn_del_m"):
+            cfg["machines"].pop(edit_idx)
+            save_cfg(cfg)
+            st.warning("Machine deleted.")
+            st.rerun()
+
+    st.divider()
     st.subheader("Add New Machine")
     m1, m2, m3 = st.columns(3)
     nm = m1.text_input("Machine Name", value=f"Machine {len(cfg['machines']) + 1}", key="cfg_name")
     hd = m2.number_input("Heads", min_value=1, value=20, key="cfg_heads")
     yd = m3.number_input("Size (Yards)", min_value=0.5, value=10.0, step=0.5, key="cfg_yards")
-    if st.button("Save Machine"):
+    if st.button("Add Machine", key="btn_add_m"):
         if nm.strip():
             cfg["machines"].append({"name": nm.strip(), "heads": int(hd), "yards": float(yd)})
             save_cfg(cfg)
+            st.success("Machine added!")
             st.rerun()
-    st.json(cfg["machines"])
+
+    st.dataframe(pd.DataFrame(cfg["machines"]), use_container_width=True, hide_index=True)
+
