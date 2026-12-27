@@ -442,105 +442,156 @@ elif page == "Party Cloth & Ready Stock":
                               (float(del_q), now_str(), int(del_id)))
                     st.cache_data.clear()
                     st.rerun()
-
 # --- PAGE 5: OPERATOR REPORT ---
 elif page == "Operator Report":
     dw_rows = get_daily()
     job_rows = get_jobs()
+    th_rows = get_thread()
+    raw_rows = get_raw_cloth()
+    rdy_rows = get_ready_stock()
 
-    if not dw_rows:
-        st.info("No operator or daily production logs recorded yet.")
+    f1, f2, f3 = st.columns([2, 2, 2])
+    mo_filter = f1.text_input("Report Month (YYYY-MM)", value=datetime.datetime.now().strftime("%Y-%m"), key="op_mo")
+    mo_tag = mo_filter.strip()
+
+    df_dw = pd.DataFrame(
+        dw_rows,
+        columns=["ID", "Date", "Job #", "Party", "Machine", "Operator", "Design", "Repeats", "Qty", "Unit", "Stitches", "Faults"],
+    ) if dw_rows else pd.DataFrame(columns=["ID", "Date", "Job #", "Party", "Machine", "Operator", "Design", "Repeats", "Qty", "Unit", "Stitches", "Faults"])
+
+    df_jobs = pd.DataFrame(
+        job_rows,
+        columns=["ID", "Date", "Party", "Machine", "Yds", "Op", "Design", "Cloth", "Unit", "St/Pc", "Heads", "Qty Rem", "Qty Tot", "Rep Rem", "Rep Tot", "Total Stitches", "Cones", "Status"],
+    ) if job_rows else pd.DataFrame(columns=["ID", "Date", "Party", "Machine", "Yds", "Op", "Design", "Cloth", "Unit", "St/Pc", "Heads", "Qty Rem", "Qty Tot", "Rep Rem", "Rep Tot", "Total Stitches", "Cones", "Status"])
+
+    op_opts = ["All Operators"] + (sorted(df_dw["Operator"].unique().tolist()) if not df_dw.empty else [])
+    sel_op = f2.selectbox("Filter Operator", op_opts, key="op_filt")
+
+    all_parties = sorted(set(df_dw["Party"].tolist() if not df_dw.empty else []) | set(df_jobs["Party"].tolist() if not df_jobs.empty else []))
+    party_opts = ["All Parties"] + all_parties
+    sel_party = f3.selectbox("Filter Party", party_opts, key="op_party")
+
+    view_dw = df_dw.copy()
+    view_jobs = df_jobs.copy()
+    if mo_tag:
+        if not view_dw.empty:
+            view_dw = view_dw[view_dw["Date"].str.startswith(mo_tag)]
+        if not view_jobs.empty:
+            view_jobs = view_jobs[view_jobs["Date"].str.startswith(mo_tag)]
+    if sel_op != "All Operators" and not view_dw.empty:
+        view_dw = view_dw[view_dw["Operator"] == sel_op]
+    if sel_party != "All Parties":
+        if not view_dw.empty:
+            view_dw = view_dw[view_dw["Party"] == sel_party]
+        if not view_jobs.empty:
+            view_jobs = view_jobs[view_jobs["Party"] == sel_party]
+
+    # --- HEADLINE MONTHLY TOTALS (MADE + USED) ---
+    made_stitches = int(view_dw["Stitches"].sum()) if not view_dw.empty else 0
+    made_qty = float(view_dw["Qty"].sum()) if not view_dw.empty else 0.0
+    used_cones = int(view_jobs["Cones"].sum()) if not view_jobs.empty else 0
+    used_cloth = float(view_jobs["Qty Tot"].sum()) if not view_jobs.empty else 0.0
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Made: Monthly Stitches", f"{made_stitches:,}")
+    k2.metric("Made: Qty Embroidered", f"{made_qty:g}")
+    k3.metric("Used: Thread Cones Issued", f"{used_cones:,} Cones")
+    k4.metric("Used: Cloth Issued to Floor", f"{used_cloth:g}")
+
+    st.divider()
+    st.subheader(f"1. Everything Made — Operator & Party Output ({mo_tag or 'All Time'})")
+    if view_dw.empty:
+        st.info("No completed daily production logged for this month/filter.")
     else:
-        df_raw_dw = pd.DataFrame(
-            dw_rows,
-            columns=["ID", "Date", "Job #", "Party", "Machine", "Operator", "Design", "Repeats", "Qty", "Unit", "Stitches", "Faults"],
-        )
-
-        f1, f2, f3 = st.columns([2, 2, 1])
-        mo_filter = f1.text_input("Report Month (YYYY-MM)", value=datetime.datetime.now().strftime("%Y-%m"), key="op_mo")
-        op_opts = ["All Operators"] + sorted(df_raw_dw["Operator"].unique().tolist())
-        sel_op = f2.selectbox("Filter Operator", op_opts, key="op_filt")
-        party_opts = ["All Parties"] + sorted(df_raw_dw["Party"].unique().tolist())
-        sel_party = f3.selectbox("Filter Party", party_opts, key="op_party")
-
-        view_df = df_raw_dw.copy()
-        if mo_filter.strip():
-            view_df = view_df[view_df["Date"].str.startswith(mo_filter.strip())]
-        if sel_op != "All Operators":
-            view_df = view_df[view_df["Operator"] == sel_op]
-        if sel_party != "All Parties":
-            view_df = view_df[view_df["Party"] == sel_party]
-
-        if view_df.empty:
-            st.warning("No records match the selected month/filter.")
-        else:
-            # --- MONTHLY HEADLINE METRICS ---
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Monthly Stitches", f"{int(view_df['Stitches'].sum()):,}")
-            m2.metric("Total Repeats", f"{view_df['Repeats'].sum():g}")
-            m3.metric("Total Qty Produced", f"{view_df['Qty'].sum():g}")
-            m4.metric("Working Days Logged", f"{view_df['Date'].nunique()} Days")
-
-            # --- 1. OPERATOR MONTHLY SUMMARY TABLE ---
-            st.subheader(f"Operator Monthly Totals ({mo_filter.strip() or 'All Time'})")
-            df_op_summary = (
-                view_df.groupby("Operator", as_index=False)
+        c_op, c_pt = st.columns(2)
+        with c_op:
+            st.markdown("**Operator Monthly Summary**")
+            df_op_sum = (
+                view_dw.groupby("Operator", as_index=False)
                 .agg(
-                    Days_Worked=("Date", "nunique"),
-                    Machines=("Machine", lambda x: ", ".join(sorted(set(x)))),
-                    Total_Repeats=("Repeats", "sum"),
-                    Total_Qty=("Qty", "sum"),
-                    Total_Stitches=("Stitches", "sum"),
-                )
-                .sort_values("Total_Stitches", ascending=False)
-            )
-            st.dataframe(df_op_summary, use_container_width=True, hide_index=True)
-
-            # --- 2. PARTY MONTHLY PRODUCTION SUMMARY ---
-            st.subheader(f"Party-Wise Monthly Output ({mo_filter.strip() or 'All Time'})")
-            df_party_summary = (
-                view_df.groupby(["Party", "Unit"], as_index=False)
-                .agg(
-                    Designs=("Design", lambda x: ", ".join(sorted(set(x)))),
-                    Total_Repeats=("Repeats", "sum"),
-                    Total_Qty=("Qty", "sum"),
-                    Total_Stitches=("Stitches", "sum"),
-                )
-                .sort_values("Total_Stitches", ascending=False)
-            )
-            st.dataframe(df_party_summary, use_container_width=True, hide_index=True)
-
-            # --- 3. DAY-BY-DAY LOG & CSV DOWNLOAD ---
-            st.subheader("Day-by-Day Operator Breakdown")
-            df_daily_op = (
-                view_df.groupby(["Date", "Operator", "Party"], as_index=False)
-                .agg(
-                    Machines=("Machine", lambda x: ", ".join(sorted(set(x)))),
-                    Designs=("Design", lambda x: ", ".join(sorted(set(x)))),
+                    Days=("Date", "nunique"),
                     Repeats=("Repeats", "sum"),
-                    Qty=("Qty", "sum"),
-                    Unit=("Unit", lambda x: ", ".join(sorted(set(x)))),
+                    Qty_Made=("Qty", "sum"),
                     Stitches=("Stitches", "sum"),
                 )
-                .sort_values("Date", ascending=False)
+                .sort_values("Stitches", ascending=False)
             )
-            st.dataframe(df_daily_op, use_container_width=True, hide_index=True)
+            st.dataframe(df_op_sum, use_container_width=True, hide_index=True)
 
-            dl1, dl2 = st.columns(2)
-            label_tag = mo_filter.strip() or "all_time"
-            dl1.download_button(
-                "Download Operator Monthly Summary (CSV / Excel)",
-                data=df_op_summary.to_csv(index=False).encode("utf-8"),
-                file_name=f"Noble_Operator_Summary_{label_tag}.csv",
-                mime="text/csv",
-                type="primary",
+        with c_pt:
+            st.markdown("**Party-Wise Production Made**")
+            df_pt_sum = (
+                view_dw.groupby(["Party", "Unit"], as_index=False)
+                .agg(
+                    Designs=("Design", lambda x: ", ".join(sorted(set(x)))),
+                    Repeats=("Repeats", "sum"),
+                    Qty_Made=("Qty", "sum"),
+                    Stitches=("Stitches", "sum"),
+                )
+                .sort_values("Stitches", ascending=False)
             )
-            dl2.download_button(
-                "Download Full Day-by-Day Log (CSV / Excel)",
-                data=df_daily_op.to_csv(index=False).encode("utf-8"),
-                file_name=f"Noble_Daily_Report_{label_tag}.csv",
-                mime="text/csv",
+            st.dataframe(df_pt_sum, use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader(f"2. Everything Used — Thread Cones & Cloth Consumed ({mo_tag or 'All Time'})")
+    if view_jobs.empty:
+        st.info("No machine orders started in this month/filter.")
+    else:
+        u1, u2 = st.columns(2)
+        with u1:
+            st.markdown("**Cloth & Thread Used by Party**")
+            df_used_party = (
+                view_jobs.groupby(["Party", "Cloth", "Unit"], as_index=False)
+                .agg(
+                    Orders=("ID", "count"),
+                    Cloth_Used=("Qty Tot", "sum"),
+                    Cones_Used=("Cones", "sum"),
+                    Planned_Stitches=("Total Stitches", "sum"),
+                )
+                .sort_values("Cones_Used", ascending=False)
             )
+            st.dataframe(df_used_party, use_container_width=True, hide_index=True)
+
+        with u2:
+            st.markdown("**Machine-Wise Usage & Load**")
+            df_used_mach = (
+                view_jobs.groupby("Machine", as_index=False)
+                .agg(
+                    Orders=("ID", "count"),
+                    Repeats=("Rep Tot", "sum"),
+                    Cones_Used=("Cones", "sum"),
+                    Stitches=("Total Stitches", "sum"),
+                )
+                .sort_values("Stitches", ascending=False)
+            )
+            st.dataframe(df_used_mach, use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("3. Current Closing Stock Balance")
+    s1, s2, s3 = st.columns(3)
+    s1.metric("Remaining Thread Cones", f"{sum(r[5] for r in th_rows):,} Cones")
+    s2.metric("Remaining Party Raw Cloth", f"{sum(r[4] for r in raw_rows):g}")
+    s3.metric("Ready-to-Deliver Stock", f"{sum(r[4] for r in rdy_rows):g}")
+
+    # --- EXCEL / CSV DOWNLOADS ---
+    dl1, dl2 = st.columns(2)
+    tag = mo_tag or "all_time"
+    if not view_dw.empty:
+        dl1.download_button(
+            "Download Everything Made (CSV / Excel)",
+            data=view_dw.to_csv(index=False).encode("utf-8"),
+            file_name=f"Noble_Monthly_Made_{tag}.csv",
+            mime="text/csv",
+            type="primary",
+        )
+    if not view_jobs.empty:
+        dl2.download_button(
+            "Download Everything Used (CSV / Excel)",
+            data=view_jobs.to_csv(index=False).encode("utf-8"),
+            file_name=f"Noble_Monthly_Used_{tag}.csv",
+            mime="text/csv",
+        )
+
 
 
 # --- PAGE 6: FACTORY SETTINGS (ADMIN ONLY) ---
