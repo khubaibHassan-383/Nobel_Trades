@@ -405,3 +405,36 @@ elif page == "Factory Settings":
             st.rerun()
 
     st.dataframe(pd.DataFrame(cfg["machines"]), use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("Add or Remove Custom Dropdown Options")
+    cat_labels = {
+        "cloth_types": "Cloth Types",
+        "cloth_units": "Cloth Units",
+        "emb_types": "Embroidery Types",
+        "thread_types": "Thread Types",
+        "attachments": "Attachments / Sequence",
+    }
+    sel_cat = st.selectbox("Select Category", list(cat_labels.keys()), format_func=lambda k: cat_labels[k], key="cfg_cat_sel")
+
+    c_add, c_del = st.columns(2)
+    with c_add:
+        with st.form("add_opt_form"):
+            new_opt = st.text_input(f"New {cat_labels[sel_cat]} Name")
+            if st.form_submit_button("Add Option", type="primary") and new_opt.strip():
+                if new_opt.strip() not in cfg[sel_cat]:
+                    cfg[sel_cat].append(new_opt.strip())
+                    save_cfg(cfg)
+                st.rerun()
+
+    with c_del:
+        if cfg[sel_cat]:
+            with st.form("del_opt_form"):
+                rem_opt = st.selectbox(f"Remove {cat_labels[sel_cat]}", cfg[sel_cat])
+                if st.form_submit_button("Remove Selected Option") and len(cfg[sel_cat]) > 1:
+                    cfg[sel_cat].remove(rem_opt)
+                    save_cfg(cfg)
+                    st.rerun()
+
+    st.write(f"**Current {cat_labels[sel_cat]}:**", ", ".join(cfg[sel_cat]))
+
