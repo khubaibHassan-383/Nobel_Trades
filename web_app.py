@@ -446,28 +446,102 @@ elif page == "Party Cloth & Ready Stock":
 # --- PAGE 5: OPERATOR REPORT ---
 elif page == "Operator Report":
     dw_rows = get_daily()
-    if dw_rows:
-        df_raw_dw = pd.DataFrame(dw_rows, columns=["ID", "Date", "Job #", "Party", "Machine", "Operator", "Design", "Repeats", "Qty", "Unit", "Stitches", "Faults"])
-        df_op = df_raw_dw.groupby(["Date", "Operator"], as_index=False).agg({
-            "Machine": lambda x: ", ".join(sorted(set(x))),
-            "Design": lambda x: ", ".join(sorted(set(x))),
-            "Repeats": "sum",
-            "Qty": "sum",
-            "Stitches": "sum"
-        }).sort_values("Date", ascending=False)
+    job_rows = get_jobs()
 
-        op_opts = ["All Operators"] + sorted(df_op["Operator"].unique().tolist())
-        sel_op = st.selectbox("Filter Operator", op_opts, key="op_filt")
-        mo_filter = st.text_input("Filter Month (YYYY-MM)", value=datetime.datetime.now().strftime("%Y-%m"), key="op_mo")
-        view_df = df_op.copy()
-        if sel_op != "All Operators":
-            view_df = view_df[view_df["Operator"] == sel_op]
+    if not dw_rows:
+        st.info("No operator or daily production logs recorded yet.")
+    else:
+        df_raw_dw = pd.DataFrame(
+            dw_rows,
+            columns=["ID", "Date", "Job #", "Party", "Machine", "Operator", "Design", "Repeats", "Qty", "Unit", "Stitches", "Faults"],
+        )
+
+        f1, f2, f3 = st.columns([2, 2, 1])
+        mo_filter = f1.text_input("Report Month (YYYY-MM)", value=datetime.datetime.now().strftime("%Y-%m"), key="op_mo")
+        op_opts = ["All Operators"] + sorted(df_raw_dw["Operator"].unique().tolist())
+        sel_op = f2.selectbox("Filter Operator", op_opts, key="op_filt")
+        party_opts = ["All Parties"] + sorted(df_raw_dw["Party"].unique().tolist())
+        sel_party = f3.selectbox("Filter Party", party_opts, key="op_party")
+
+        view_df = df_raw_dw.copy()
         if mo_filter.strip():
             view_df = view_df[view_df["Date"].str.startswith(mo_filter.strip())]
-        st.success(f"**Total Stitches:** {int(view_df['Stitches'].sum()):,}  |  **Total Repeats:** {view_df['Repeats'].sum():g}  |  **Total Qty:** {view_df['Qty'].sum():g}")
-        st.dataframe(view_df, use_container_width=True, hide_index=True)
-    else:
-        st.info("No operator logs recorded yet.")
+        if sel_op != "All Operators":
+            view_df = view_df[view_df["Operator"] == sel_op]
+        if sel_party != "All Parties":
+            view_df = view_df[view_df["Party"] == sel_party]
+
+        if view_df.empty:
+            st.warning("No records match the selected month/filter.")
+        else:
+            # --- MONTHLY HEADLINE METRICS ---
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Monthly Stitches", f"{int(view_df['Stitches'].sum()):,}")
+            m2.metric("Total Repeats", f"{view_df['Repeats'].sum():g}")
+            m3.metric("Total Qty Produced", f"{view_df['Qty'].sum():g}")
+            m4.metric("Working Days Logged", f"{view_df['Date'].nunique()} Days")
+
+            # --- 1. OPERATOR MONTHLY SUMMARY TABLE ---
+            st.subheader(f"Operator Monthly Totals ({mo_filter.strip() or 'All Time'})")
+            df_op_summary = (
+                view_df.groupby("Operator", as_index=False)
+                .agg(
+                    Days_Worked=("Date", "nunique"),
+                    Machines=("Machine", lambda x: ", ".join(sorted(set(x)))),
+                    Total_Repeats=("Repeats", "sum"),
+                    Total_Qty=("Qty", "sum"),
+                    Total_Stitches=("Stitches", "sum"),
+                )
+                .sort_values("Total_Stitches", ascending=False)
+            )
+            st.dataframe(df_op_summary, use_container_width=True, hide_index=True)
+
+            # --- 2. PARTY MONTHLY PRODUCTION SUMMARY ---
+            st.subheader(f"Party-Wise Monthly Output ({mo_filter.strip() or 'All Time'})")
+            df_party_summary = (
+                view_df.groupby(["Party", "Unit"], as_index=False)
+                .agg(
+                    Designs=("Design", lambda x: ", ".join(sorted(set(x)))),
+                    Total_Repeats=("Repeats", "sum"),
+                    Total_Qty=("Qty", "sum"),
+                    Total_Stitches=("Stitches", "sum"),
+                )
+                .sort_values("Total_Stitches", ascending=False)
+            )
+            st.dataframe(df_party_summary, use_container_width=True, hide_index=True)
+
+            # --- 3. DAY-BY-DAY LOG & CSV DOWNLOAD ---
+            st.subheader("Day-by-Day Operator Breakdown")
+            df_daily_op = (
+                view_df.groupby(["Date", "Operator", "Party"], as_index=False)
+                .agg(
+                    Machines=("Machine", lambda x: ", ".join(sorted(set(x)))),
+                    Designs=("Design", lambda x: ", ".join(sorted(set(x)))),
+                    Repeats=("Repeats", "sum"),
+                    Qty=("Qty", "sum"),
+                    Unit=("Unit", lambda x: ", ".join(sorted(set(x)))),
+                    Stitches=("Stitches", "sum"),
+                )
+                .sort_values("Date", ascending=False)
+            )
+            st.dataframe(df_daily_op, use_container_width=True, hide_index=True)
+
+            dl1, dl2 = st.columns(2)
+            label_tag = mo_filter.strip() or "all_time"
+            dl1.download_button(
+                "Download Operator Monthly Summary (CSV / Excel)",
+                data=df_op_summary.to_csv(index=False).encode("utf-8"),
+                file_name=f"Noble_Operator_Summary_{label_tag}.csv",
+                mime="text/csv",
+                type="primary",
+            )
+            dl2.download_button(
+                "Download Full Day-by-Day Log (CSV / Excel)",
+                data=df_daily_op.to_csv(index=False).encode("utf-8"),
+                file_name=f"Noble_Daily_Report_{label_tag}.csv",
+                mime="text/csv",
+            )
+
 
 # --- PAGE 6: FACTORY SETTINGS (ADMIN ONLY) ---
 elif page == "Factory Settings" and is_admin:
