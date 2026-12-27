@@ -35,3 +35,4 @@ Nobel_Trades/
 ├── logo.png         # Window title-bar and taskbar icon
 ├── logo.ico         # Windows executable icon
 └── README.md        # Project documentation
+v1.2:both options to go offline or online using streamlit use wep_app.py as a hoster and neon data base
